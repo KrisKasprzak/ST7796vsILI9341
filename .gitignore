@@ -1,0 +1,15 @@
+# Arduino / PlatformIO build output
+build/
+.pio/
+*.elf
+*.hex
+*.bin
+*.map
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

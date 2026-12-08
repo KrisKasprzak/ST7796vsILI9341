@@ -1,0 +1,239 @@
+DisplayTest - Dual SPI display test for Teensy 4.0
+ILI9341 (tft) + ST7796 (tft2)
+==================================================
+
+1. WHAT THE SKETCH DOES
+-----------------------
+- setup(): runs the timing benchmark. Each test runs on the ILI9341 first,
+  then the same test runs on the ST7796, so each display is timed on its own.
+  Each screen then shows its own results (see section 8), and the Serial
+  Monitor shows both side by side. Touch either screen (or wait 60 s) to go on.
+  Then it:
+    1. Starts both touch controllers
+    2. Runs a 3-point touch calibration on the ILI9341 (see section 7)
+    3. Clears both screens and shows a CLEAR button in the top-right corner
+- loop(): a simple drawing utility on both displays. Wherever you touch, a
+  red filled circle with a 3-pixel radius is drawn. Gaps between readings
+  are filled in so strokes come out as solid lines. Touch CLEAR to erase.
+- The backlight dimming functions (fadeBacklight, drawScreen) are still in
+  the sketch but are not called from loop().
+- Each tft.xxx() call is followed by the same tft2.xxx() call.
+- Each display uses its own width, height and centre, so both screens fill
+  properly even if their resolutions differ.
+- Startup waits at most 3 seconds for the Serial Monitor, so the sketch also
+  runs without a PC connected.
+
+
+2. SETTINGS (#defines at the top of DisplayTest.ino)
+----------------------------------------------------
+  TFT_CS / TFT_DC / TFT_RST / TFT_BL       ILI9341 pins  (10 / 9 / 8 / 2)
+  TFT2_CS / TFT2_DC / TFT2_RST / TFT2_BL   ST7796 pins   (4 / 5 / 6 / 3)
+  TFT2_WIDTH / TFT2_HEIGHT                 ST7796 resolution (320 x 480)
+  MATCH_SPI_CLOCKS                         1 = run the ILI9341 at the ST7796 SPI clock
+  RESULTS_HOLD_MS                          How long the summary stays up (60000 ms)
+  TEST_RESULT_MS                           How long each test's result box stays
+                                           up on the ST7796 (4000 ms)
+  TOUCH_CS / TOUCH_IRQ                     XPT2046 pins  (14 / 15)
+  TOUCH2_RST / TOUCH2_INT                  FT6336U pins  (0 / 1)
+  TOUCH2_USE_INT                           1 = read FT6336U only when INT is low
+  TOUCH2_SWAP_XY / _FLIP_X / _FLIP_Y       FT6336U axis fixes (0 = off)
+  DRAW_ROTATION                            Rotation used for drawing (0)
+  PEN_RADIUS / PEN_COLOR                   Pen dot (3 px, red)
+  CLEAR_W / CLEAR_H                        CLEAR button size (60 x 30)
+  BL_MAX / BL_MIN                          Brightness range (255 / 5)
+  BL_STEP_MS                               Delay between PWM steps (10 ms)
+  BL_HOLD_MS                               Wait at minimum and at maximum (10000 ms)
+
+  ST7796 RESOLUTION: the ST7796 is natively 320x480, so the sketch defaults
+  to that. Most 2.8" panels are 240x320, though. If yours is, set
+  TFT2_WIDTH = 240 and TFT2_HEIGHT = 320. If the image looks shifted or cut
+  off, check this setting first.
+
+
+3. WIRING - TEENSY 4.0
+---------------------
+  Signal               Teensy 4.0 pin    ILI9341 module    ST7796 module
+  -------------------  ----------------  ----------------  ----------------
+  VCC                  5V (VIN) / 3.3V   VCC               VCC
+  GND                  GND               GND               GND
+  MOSI    (shared)     11                SDI (MOSI)        SDI (MOSI)
+  SCK     (shared)     13                SCK               SCK
+  MISO                 12                SDO (MISO)        NOT CONNECTED
+  CS        ILI9341    10                CS                -
+  DC        ILI9341    9                 DC / RS           -
+  RESET     ILI9341    8                 RESET             -
+  Backlight ILI9341    2  (PWM)          LED               -
+  CS        ST7796     4                 -                 CS
+  DC        ST7796     5                 -                 DC / RS
+  RESET     ST7796     6                 -                 RESET
+  Backlight ST7796     3  (PWM)          -                 LED / BL
+
+  Touch wiring
+  Signal               Teensy 4.0 pin    ILI9341 (XPT2046) ST7796 (FT6336U)
+  -------------------  ----------------  ----------------  ----------------
+  T_CLK   (shared)     13                T_CLK             -
+  T_DIN   (shared)     11                T_DIN             -
+  T_DO    (shared)     12                T_DO              -
+  T_CS                 14                T_CS              -
+  T_IRQ                15                T_IRQ             -
+  CTP_SDA (I2C SDA)    18                -                 CTP_SDA
+  CTP_SCL (I2C SCL)    19                -                 CTP_SCL
+  CTP_RST              0                 -                 CTP_RST
+  CTP_INT              1                 -                 CTP_INT
+
+  T_DO shares the MISO line with the ILI9341 SDO. That is fine: the XPT2046
+  releases MISO when T_CS is high.
+
+  Check before powering up:
+  - ST7796 MISO: many ST7796 modules keep driving MISO even when they are not
+    selected, which can disrupt the shared SPI bus. The sketch never reads
+    from the ST7796, so leave its SDO/MISO pin unconnected. The ILI9341 MISO
+    is only used for the diagnostic readout at startup.
+  - Backlight current: a Teensy pin is only good for about 10 mA. Most of
+    these modules have a transistor on the LED pin, so a direct connection is
+    fine. If yours wires the LED pin straight to the LEDs through a resistor,
+    drive it through a small NPN transistor or logic-level MOSFET instead.
+  - Supply voltage: the signal pins are 3.3V, which matches the Teensy. For
+    VCC, use 5V if the module has its own regulator, or 3.3V if it does not.
+    On the common red ILI9341 boards this is set by jumper J1.
+
+
+4. LIBRARY NOTES
+----------------
+  Libraries used:
+    C:\Arduino_Sketches\libraries\ILI9341_t3
+    C:\Arduino_Sketches\libraries\ST7735_t3   (provides ST7796_t3)
+
+  a) Shared font type
+     ILI9341_t3.h defines ILI9341_t3_font_t without an include guard, and
+     ST7735_t3 defines the same struct again. The sketch defines
+     _ILI9341_FONTS_H_ before #include "ST7796_t3.h" to skip the second copy.
+     Both displays then share the Arial fonts from font_Arial.h.
+
+  b) Duplicate symbols at link time
+     Both libraries contain the same Arial_8 ... Arial_96 fonts and glcdfont
+     (the data is byte-for-byte identical), which caused "multiple definition"
+     linker errors. Fixed by adding this line to
+       C:\Arduino_Sketches\libraries\ST7735_t3\library.properties
+         dot_a_linkage=true
+     The linker now keeps one copy. To undo, delete that line.
+     If you update or reinstall ST7735_t3, add the line again.
+
+  c) Color helper names differ
+       ILI9341:  tft.color565(r, g, b)
+       ST7796:   tft2.Color565(r, g, b)    <- capital C
+     The ILI9341_* color names (ILI9341_BLACK, ILI9341_RED, ...) work on both.
+
+  d) Required init call
+     The ST7796 init() defaults to 240x240, so the sketch calls
+       tft2.init(TFT2_WIDTH, TFT2_HEIGHT);
+
+
+5. ST7796 COLOR DEPTH
+---------------------
+  The library uses 16-bit color only:
+  - At startup it sets the pixel format (COLMOD, 0x3A) to 0x55, which is
+    16-bit RGB565.
+  - Every drawing function takes a uint16_t (RGB565) color.
+
+  The ST7796S chip can do 18-bit color (262K colors) over SPI. Even if it
+  accepts 24-bit data, the panel can only show 18-bit, so true 24-bit color
+  is not possible. Switching to 18-bit would mean 3 bytes per pixel instead
+  of 2 (50% more SPI traffic) and rewriting the library's drawing code, so
+  it is not worth it for this test.
+
+
+6. TROUBLESHOOTING
+------------------
+  - Startup hangs after the "Self Diagnostic" line with the ST7796 touch
+    not connected: the FT6336U library retries an I2C read forever if the
+    chip does not answer. Check CTP_SDA/CTP_SCL wiring, or comment out the
+    ts2 lines to test without it.
+  - Calibration screen never moves on: the XPT2046 is not seeing presses.
+    Check T_CS (14) and the shared SPI lines. A stylus works best.
+  - Drawing on tft2 is mirrored or rotated: set TOUCH2_SWAP_XY,
+    TOUCH2_FLIP_X and/or TOUCH2_FLIP_Y to 1.
+  - Drawing on tft2 does nothing: set TOUCH2_USE_INT to 0 (some modules do not
+    wire CTP_INT, or it needs a different pull-up).
+  - ST7796 colors look inverted (like a photo negative):
+      add tft2.invertDisplay(true); after tft2.init(...)
+  - ST7796 red and blue swapped: this comes from the BGR bit (MADCTL) in
+    ST7796_t3::setRotation() in the library.
+  - ST7796 image shifted or cut off: check TFT2_WIDTH / TFT2_HEIGHT.
+  - Backlight does not dim: check that the LED/BL pin is wired to Teensy pin
+    2 or 3, not tied to VCC. A few modules have active-low backlights; on
+    those, brightness runs the opposite way.
+  - Display stays blank or shows garbage after both are connected: make sure
+    the ST7796 MISO is disconnected, and that each CS pin goes to its own
+    Teensy pin.
+
+
+7. TOUCH NOTES
+--------------
+  ILI9341 - XPT2046 (resistive), library C:\Arduino_Sketches\libraries\XPT2046_Touchscreen
+  - Calibration runs at every power-up. Tap the centre of each of the 3 red
+    crosses (a stylus gives the best result).
+  - It uses a 3-point affine fit, so it handles scale, offset, swapped axes
+    and mirrored axes. The XPT2046 orientation does not matter.
+  - The 6 calibration values (A-F) are printed to Serial after calibration.
+  - Calibration is valid for DRAW_ROTATION only. If you change the rotation,
+    the calibration runs in the new rotation automatically.
+
+  ST7796 - FT6336U (capacitive, I2C), library Arduino-FT6336U
+  - No calibration is needed. The controller reports pixel coordinates
+    directly, matching the panel in rotation 0.
+  - Library location: Arduino only finds libraries one folder below
+    C:\Arduino_Sketches\libraries. The build uses
+    C:\Arduino_Sketches\libraries\Arduino-FT6336U. The folder
+    Arduino-FT6336U-master\Arduino-FT6336U is nested too deep to be found.
+    The library source in both copies is identical.
+  - Speed: the library waits 10 ms after every register read, so each touch
+    reading takes about 50 ms (about 20 readings per second). The sketch
+    fills the gaps between readings so strokes still look solid, but tft
+    drawing also slows down while you touch tft2. Removing delay(10) in
+    FT6336U::readByte() (FT6336U.cpp) would make it much faster.
+
+
+8. TIMING BENCHMARK
+-------------------
+  How it is measured
+  - Each test is one function that draws on one display. It runs on the
+    ILI9341, then on the ST7796. Only one display uses the SPI bus at a time.
+  - Clearing the screen before a test is not timed. The "Screen fill" test
+    measures full-screen fills (5 fills).
+  - In "Lines", all 4 corner fans are timed (the original example only
+    reported the last corner).
+
+  Per-test result box
+  - After each test has run on both displays, a box at the bottom of the
+    ST7796 screen shows that test's result for 4 s (TEST_RESULT_MS):
+        <test name>
+        ILI9341: xxxx us/1Kpx
+        ST7796:  yyyy us/1Kpx
+        Total: ILI9341 n.nn ms  ST7796 n.nn ms
+    The text tests show total ms on the big lines instead of us/1Kpx.
+  - The box is drawn after the timer stops, so it does not affect the times.
+  - "Circles (outline)" does not clear the screen, so on the ST7796 it draws
+    over the previous test's box. That is expected.
+  - The same lines are printed to the Serial Monitor as each test finishes.
+  - After the last test, the full summary appears on both screens.
+
+  What the numbers mean
+  - ms       total time for the test on that display
+  - us/1Kpx  microseconds per 1000 screen pixels
+             = total time x 1000 / (width x height)
+             The ILI9341 has 76,800 pixels (240x320) and the ST7796 has
+             153,600 (320x480), so this evens out the screen size.
+  - Tests marked * (Text, Proportional text) draw the same text on both
+    screens no matter the screen size. For those, compare total ms.
+
+  SPI clock (important for a fair comparison)
+  - ILI9341_t3 runs at 30 MHz by default.
+  - ST7735_t3 (ST7796) runs at ST7735_SPICLOCK, which is 16 MHz, fixed in
+    C:\Arduino_Sketches\libraries\ST7735_t3\src\ST7735_t3.h
+  - Each results screen shows its SPI clock.
+  - With MATCH_SPI_CLOCKS = 1, the ILI9341 also runs at 16 MHz, so the
+    comparison is driver vs driver rather than clock vs clock.
+  - To speed up the ST7796, change ST7735_SPICLOCK in ST7735_t3.h (for
+    example to the commented-out 24'000'000 line). This affects every sketch
+    that uses ST7735_t3.
