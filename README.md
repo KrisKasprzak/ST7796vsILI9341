@@ -4,7 +4,7 @@ A side-by-side test of two SPI TFT touch displays on one Teensy 4.0: an **ILI934
 
 ![ST7796 vs ILI9341](images/thumbnail.jpg)
 
-Video: *[add the YouTube link here]*
+Video: https://youtu.be/6poL-yrO5Q0
 
 ## What the sketch does
 
